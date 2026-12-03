@@ -10,7 +10,7 @@ Install Docker Desktop, then from this directory run:
 docker compose up --build
 ```
 
-Open **http://localhost:8080**. API health is available at **http://localhost:8080/health** and API docs at **http://localhost:8080/api/docs** only if the API docs path is accessed directly on the API service; for local development use http://localhost:8000/docs.
+Open **http://localhost:8080**. API health: **http://localhost:8080/health**. Interactive API documentation: **http://localhost:8080/docs**.
 
 Stop the services with:
 
@@ -50,7 +50,7 @@ Open http://localhost:5173. Vite proxies API requests to http://localhost:8000.
 - Search and filter the agent list.
 - Telugu (`te-IN`), Hindi (`hi-IN`) and Indian English (`en-IN`) agent configuration.
 - PostgreSQL persistence in Compose; SQLite fallback for quick API development.
-- CI runs backend tests and a frontend production build.
+- GitHub Actions runs backend tests and a frontend production build.
 
 ## Current limitations — not production-ready
 
