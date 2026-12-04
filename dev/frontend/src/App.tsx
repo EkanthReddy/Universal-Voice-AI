@@ -214,6 +214,11 @@ function App() {
       <div className="modal-actions"><button type="button" className="secondary-btn" onClick={() => { setShowCreate(false); setEditingAgentId(null); }}>Cancel</button><button type="submit" className="primary-btn" disabled={saving || !apiOnline}>{saving ? "Saving…" : <><Check size={16}/> {editingAgentId ? "Save changes" : "Create agent"}</> }</button></div>
       {!apiOnline && <p className="form-warning">Start the API service before creating agents. Your form will remain available.</p>}
     </form></div>}
+    {showSettings && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowSettings(false); }}><form className="create-modal" onSubmit={saveWorkspace}>
+      <div className="modal-header"><div><div className="eyebrow"><Settings2 size={13}/> WORKSPACE SETTINGS</div><h2>Workspace name</h2><p>Change the name displayed in your workspace navigation.</p></div><button type="button" className="icon-btn" onClick={() => setShowSettings(false)} aria-label="Close"><X/></button></div>
+      <label>Workspace name<input required minLength={2} maxLength={120} value={workspaceDraft} onChange={e => setWorkspaceDraft(e.target.value)} /></label>
+      <div className="modal-actions"><button type="button" className="secondary-btn" onClick={() => setShowSettings(false)}>Cancel</button><button type="submit" className="primary-btn"><Check size={16}/> Save workspace</button></div>
+    </form></div>}
   </div>;
 }
 
