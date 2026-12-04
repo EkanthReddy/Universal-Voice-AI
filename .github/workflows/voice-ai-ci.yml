@@ -1,0 +1,44 @@
+name: Voice AI application CI
+
+on:
+  push:
+    branches: ["EkanthReddy-patch-1"]
+    paths:
+      - "dev/**"
+      - ".github/workflows/voice-ai-ci.yml"
+  pull_request:
+    paths:
+      - "dev/**"
+      - ".github/workflows/voice-ai-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dev/backend
+    env:
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dev/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+      - run: npm run build
