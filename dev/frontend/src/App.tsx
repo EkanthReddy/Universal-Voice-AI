@@ -36,6 +36,7 @@ function App() {
   const [workspaceName, setWorkspaceName] = useState("My workspace");
   const [workspaceDraft, setWorkspaceDraft] = useState("");
   const [showSettings, setShowSettings] = useState(false);
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
 
   async function loadWorkspace() {
@@ -80,24 +81,36 @@ function App() {
     setShowCreate(true);
   }
 
+  function openCreateAgent() {
+    setEditingAgentId(null);
+    setForm({ name: "", description: "", language: "te-IN", industry: "general", system_prompt: starterPrompt });
+    setShowCreate(true);
+  }
+
   async function createAgent(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
     try {
-      const response = await fetch("/api/v1/agents", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(form)
-      });
+      const response = await fetch(
+        editingAgentId ? `/api/v1/agents/${editingAgentId}` : "/api/v1/agents",
+        {
+          method: editingAgentId ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify(form)
+        }
+      );
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
         throw new Error(body.detail || "Could not create agent");
       }
-      const created: Agent = await response.json();
-      setAgents(current => [created, ...current]);
+      const saved: Agent = await response.json();
+      setAgents(current => editingAgentId
+        ? current.map(agent => agent.id === saved.id ? saved : agent)
+        : [saved, ...current]);
       setShowCreate(false);
+      setEditingAgentId(null);
       setForm({ name: "", description: "", language: "te-IN", industry: "general", system_prompt: starterPrompt });
-      setNotice(editingAgentId ? `“${created.name}” was updated.` : `“${created.name}” is ready in your agent workspace.`);
+      setNotice(editingAgentId ? `“${saved.name}” was updated.` : `“${saved.name}” is ready in your agent workspace.`);
       setApiOnline(true);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Something went wrong.");
@@ -141,8 +154,16 @@ function App() {
         <div><strong>voice<span>ai</span></strong><small>UNIVERSAL PLATFORM</small></div>
         <button className="icon-btn mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={18}/></button>
       </div>
-      <div className="workspace-switch">
-        <div className="workspace-avatar">{initials(workspaceName).slice(0,1) || "W"}</div><div className="workspace-copy"><strong>{workspaceName}</strong><span>Authenticated workspace</span></div><ChevronDown size={15}/>
+      <div className="workspace-switch-wrap">
+        <button className="workspace-switch" type="button" aria-expanded={workspaceMenuOpen} aria-haspopup="menu" onClick={() => setWorkspaceMenuOpen(open => !open)}>
+          <div className="workspace-avatar">{initials(workspaceName).slice(0,1) || "W"}</div><div className="workspace-copy"><strong>{workspaceName}</strong><span>Authenticated workspace</span></div><ChevronDown size={15}/>
+        </button>
+        {workspaceMenuOpen && <div className="workspace-dropdown" role="menu">
+          <div className="workspace-dropdown-title">CURRENT WORKSPACE</div>
+          <div className="workspace-dropdown-name">{workspaceName}</div>
+          <button type="button" role="menuitem" onClick={() => { setWorkspaceDraft(workspaceName); setShowSettings(true); setWorkspaceMenuOpen(false); }}><Settings2 size={15}/> Workspace settings</button>
+          <button type="button" role="menuitem" onClick={() => { sessionStorage.removeItem("voiceai_access_token"); setToken(""); setAgents([]); setWorkspaceMenuOpen(false); }}><X size={15}/> Sign out</button>
+        </div>}
       </div>
       <div className="nav-label">WORKSPACE</div>
       <nav>
@@ -174,7 +195,7 @@ function App() {
       <div className="page-content">
         <section className="welcome-row">
           <div><div className="eyebrow"><Sparkles size={14}/> YOUR VOICE WORKSPACE</div><h1>Good to see you<span>.</span></h1><p>Build, manage and scale conversations with AI voice agents.</p></div>
-          <button className="primary-btn" onClick={() => setShowCreate(true)}><Plus size={17}/> Create an agent</button>
+          <button className="primary-btn" onClick={openCreateAgent}><Plus size={17}/> Create an agent</button>
         </section>
 
         <section className="stats-grid">
@@ -186,11 +207,11 @@ function App() {
 
         <section className="content-grid">
           <div className="panel agents-panel" id="agents">
-            <div className="panel-heading"><div><h2>Your AI agents</h2><p>Configure the assistants powering your conversations.</p></div><button className="secondary-btn" onClick={() => setShowCreate(true)}><Plus size={15}/> New agent</button></div>
+            <div className="panel-heading"><div><h2>Your AI agents</h2><p>Configure the assistants powering your conversations.</p></div><button className="secondary-btn" onClick={openCreateAgent}><Plus size={15}/> New agent</button></div>
             <div className="toolbar"><div className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search agents..." /></div><select value={filter} onChange={e => setFilter(e.target.value)} aria-label="Filter by language"><option value="all">All languages</option><option value="te-IN">Telugu</option><option value="hi-IN">Hindi</option><option value="en-IN">English</option></select></div>
             {loading ? <div className="empty-state"><div className="loader"/><strong>Loading your workspace</strong><span>Connecting to your agent service…</span></div> :
               filtered.length ? <div className="agent-list">{filtered.map(agent => <div className="agent-row" key={agent.id}><div className="agent-avatar">{initials(agent.name)}</div><div className="agent-main"><strong>{agent.name}</strong><span>{agent.description || `${agent.industry.replaceAll("-", " ")} assistant`}</span></div><span className="language-tag">{languages[agent.language]}</span><span className="status-tag"><i/>Draft</span><button className="icon-btn row-more" onClick={() => openEditAgent(agent)} aria-label={`Edit ${agent.name}`} title="Edit agent"><Pencil size={15}/></button></div>)}</div> :
-              <div className="empty-state"><div className="empty-illustration"><Bot size={28}/><Sparkles size={15}/></div><strong>{query || filter !== "all" ? "No matching agents" : "Your first agent starts here"}</strong><span>{query || filter !== "all" ? "Try another search or language filter." : "Create a multilingual assistant for your business in a few steps."}</span>{!query && filter === "all" && <button className="primary-btn small-btn" onClick={() => setShowCreate(true)}><Plus size={15}/> Create your first agent</button>}</div>}
+              <div className="empty-state"><div className="empty-illustration"><Bot size={28}/><Sparkles size={15}/></div><strong>{query || filter !== "all" ? "No matching agents" : "Your first agent starts here"}</strong><span>{query || filter !== "all" ? "Try another search or language filter." : "Create a multilingual assistant for your business in a few steps."}</span>{!query && filter === "all" && <button className="primary-btn small-btn" onClick={openCreateAgent}><Plus size={15}/> Create your first agent</button>}</div>}
             <div className="panel-footer"><span>Showing {filtered.length} of {agents.length} agents</span><button className="text-btn" onClick={loadAgents}>Refresh list <ArrowUpRight size={13}/></button></div>
           </div>
 
@@ -205,7 +226,7 @@ function App() {
     </main>
 
     {notice && <div className="toast" role="status"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
-    {showCreate && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowCreate(false); }}><form className="create-modal" onSubmit={createAgent}>
+    {showCreate && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) { setShowCreate(false); setEditingAgentId(null); } }}><form className="create-modal" onSubmit={createAgent}>
       <div className="modal-header"><div><div className="eyebrow"><Sparkles size={13}/> AGENT STUDIO</div><h2>{editingAgentId ? "Edit agent" : "Create a new agent"}</h2><p>{editingAgentId ? "Update this assistant’s configuration." : "Set up the foundation for your AI voice assistant."}</p></div><button type="button" className="icon-btn" onClick={() => { setShowCreate(false); setEditingAgentId(null); }} aria-label="Close"><X/></button></div>
       <label>Agent name<input required minLength={2} maxLength={100} value={form.name} onChange={e => setForm({...form, name:e.target.value})} placeholder="e.g. Telugu Sales Assistant"/></label>
       <label>Description <span className="optional">Optional</span><input maxLength={500} value={form.description} onChange={e => setForm({...form, description:e.target.value})} placeholder="What should this agent help with?"/></label>
