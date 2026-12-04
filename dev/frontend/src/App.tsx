@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Bot, CalendarDays, Check,
   ChevronDown, CircleHelp, Clock3, Command, Headphones, LayoutDashboard,
-  LifeBuoy, Menu, MessageSquareText, MoreHorizontal, PhoneCall, Plus,
+  LifeBuoy, Menu, MessageSquareText, PhoneCall, Plus,
   Search, Settings2, ShieldCheck, Sparkles, Users, Wallet, X, Zap, Pencil
 } from "lucide-react";
 
