@@ -103,3 +103,58 @@ def test_duplicate_signup_is_rejected():
         },
     )
     assert response.status_code == 409
+
+
+def test_agent_can_be_updated_and_is_workspace_scoped():
+    owner = create_account("agent-edit-owner")
+    other = create_account("agent-edit-other")
+    headers = auth_headers(owner)
+    created = client.post(
+        "/api/v1/agents",
+        headers=headers,
+        json={"name": "Original Agent", "language": "te-IN"},
+    )
+    assert created.status_code == 201, created.text
+    agent_id = created.json()["id"]
+
+    updated = client.patch(
+        f"/api/v1/agents/{agent_id}",
+        headers=headers,
+        json={"name": "Updated Showroom Agent", "language": "hi-IN", "industry": "automotive"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["name"] == "Updated Showroom Agent"
+    assert updated.json()["language"] == "hi-IN"
+    assert updated.json()["industry"] == "automotive"
+
+    denied = client.patch(
+        f"/api/v1/agents/{agent_id}",
+        headers=auth_headers(other),
+        json={"name": "Attempted Cross Tenant Edit"},
+    )
+    assert denied.status_code == 404
+
+
+def test_workspace_owner_can_rename_workspace():
+    account = create_account("workspace-rename")
+    response = client.patch(
+        "/api/v1/workspaces/current",
+        headers=auth_headers(account),
+        json={"name": "Showroom Voice Operations"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Showroom Voice Operations"
+
+    me = client.get("/api/v1/auth/me", headers=auth_headers(account))
+    assert me.status_code == 200
+    assert me.json()["workspace"]["name"] == "Showroom Voice Operations"
+
+
+def test_workspace_rename_rejects_blank_name():
+    account = create_account("workspace-blank")
+    response = client.patch(
+        "/api/v1/workspaces/current",
+        headers=auth_headers(account),
+        json={"name": "   "},
+    )
+    assert response.status_code == 422
