@@ -1,59 +1,77 @@
-# Universal Voice AI — runnable development application
+# Universal Voice AI — Development Workspace
 
-This workspace contains the first runnable full-stack milestone: a React dashboard, FastAPI agent API, and PostgreSQL persistence. The browser UI and API are served together by Docker Compose.
+This repository is being developed in milestones. The current release adds account signup/login, workspace membership and workspace-scoped agent APIs. It is not yet a production voice-calling service.
 
-## Run the application
+## Run in GitHub Codespaces
 
-Install Docker Desktop, then from this directory run:
-
-```bash
-docker compose up --build
-```
-
-Open **http://localhost:8080**. API health: **http://localhost:8080/health**. Interactive API documentation: **http://localhost:8080/docs**.
-
-Stop the services with:
+### 1. Backend API
+Open a terminal:
 
 ```bash
-docker compose down
-```
-
-Data persists in the `voiceai_postgres` Docker volume. To reset local development data, run `docker compose down -v` (this permanently deletes that local database volume).
-
-## Run without Docker
-
-Terminal 1 — API:
-
-```bash
-cd backend
+cd /workspaces/Universal-Voice-AI/dev/backend
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
+source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Terminal 2 — dashboard:
+Open the forwarded port 8000 and visit `/docs` for the API explorer.
+
+### 2. Frontend dashboard
+Open a second terminal using the plus icon in the Terminal panel:
 
 ```bash
-cd frontend
+cd /workspaces/Universal-Voice-AI/dev/frontend
 npm install
-npm run dev
+npm run dev -- --host 0.0.0.0
 ```
 
-Open http://localhost:5173. Vite proxies API requests to http://localhost:8000.
+Open forwarded port 5173. Create an account with a unique email and a password of at least 12 characters. Signup creates a workspace and makes the first user its owner.
 
-## Working features
+### 3. Verify the backend
+In a terminal with the backend virtual environment active:
 
-- Dashboard loads persisted agent configurations from the API.
-- Create an agent with name, description, language, industry template and system instructions.
-- Search and filter the agent list.
-- Telugu (`te-IN`), Hindi (`hi-IN`) and Indian English (`en-IN`) agent configuration.
-- PostgreSQL persistence in Compose; SQLite fallback for quick API development.
-- GitHub Actions runs backend tests and a frontend production build.
+```bash
+cd /workspaces/Universal-Voice-AI/dev/backend
+PYTHONPATH=. pytest -q
+```
 
-## Current limitations — not production-ready
+Build the frontend:
 
-The dashboard is a working agent-configuration application, not yet a live voice-calling product. Call counts, usage, contacts, billing and phone integration are placeholders. Browser microphone streaming and STT/LLM/TTS are the next milestone.
+```bash
+cd /workspaces/Universal-Voice-AI/dev/frontend
+npm run build
+```
 
-Authentication, real organization membership, tenant isolation, audit logging, rate limiting, secret management and production migrations must be implemented and security-tested before exposing this service to multiple customers or real personal/health data. The current API uses one hard-coded development tenant and must not be deployed as a public multi-tenant service. Do not put provider keys or real customer/patient data in this repository.
+## Authentication and workspace API
+
+- `POST /api/v1/auth/signup` creates a user, workspace and owner membership.
+- `POST /api/v1/auth/login` returns a short-lived bearer token.
+- `GET /api/v1/auth/me` returns the authenticated user and workspace.
+- Agent endpoints require `Authorization: Bearer <token>`.
+- Optional `X-Workspace-ID` selects another workspace only after membership verification.
+- All agent list/detail/create queries are scoped to the verified workspace.
+
+## Environment configuration
+
+Copy `backend/.env.example` to `backend/.env` for local overrides. The development signing key is for local development only. Before deployment, set a unique secret of at least 32 characters through the hosting platform's secret manager, set `ENVIRONMENT=production`, and configure exact `CORS_ORIGINS`.
+
+## Current working features
+
+- Signup and login UI.
+- Argon2 password hashing and signed short-lived JWT access tokens.
+- User, workspace and membership database models.
+- Workspace membership verification and role-gated agent creation.
+- Workspace-scoped agent list and detail endpoints.
+- Telugu, Hindi and Indian English agent configuration.
+- Baseline security response headers and CORS allowlist configuration.
+- Automated backend tests for authentication and cross-workspace isolation.
+
+## Not production-ready
+
+The following remain release blockers: email verification, password recovery, MFA, refresh-token rotation/revocation, login/signup rate limiting, persistent audit logs, invitation and role-management workflows, database migrations, secret scanning, full CSP/HSTS deployment configuration, backup/restore validation, comprehensive SAST/DAST and independent security review.
+
+The frontend currently uses session storage for its short-lived access token. This is a development implementation; production session architecture requires a separate security review.
+
+Live PSTN calling, provider credentials, real customer data and health/patient data are deliberately out of scope until the security release gates are completed. Do not expose this development API publicly with real data.
