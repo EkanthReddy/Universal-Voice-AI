@@ -75,3 +75,23 @@ class AgentRead(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AgentUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    language: Language | None = None
+    industry: str | None = Field(default=None, min_length=2, max_length=40)
+    system_prompt: str | None = Field(default=None, min_length=10, max_length=8000)
+
+
+class WorkspaceUpdate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Workspace name must contain at least 2 non-space characters")
+        return value
