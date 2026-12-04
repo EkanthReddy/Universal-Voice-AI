@@ -5,9 +5,11 @@ class Settings(BaseSettings):
     app_name: str = "Universal Voice AI"
     environment: str = "development"
     database_url: str = "sqlite:///./voiceai.db"
-    # Comma-separated browser origins allowed to call the API.
-    # Keep empty by default; configure explicit origins when serving the frontend.
     cors_origins: str = ""
+    auth_secret_key: str = "development-only-secret-change-before-deploy-32"
+    access_token_minutes: int = 30
+    jwt_issuer: str = "universal-voice-ai"
+    jwt_audience: str = "universal-voice-ai-api"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
