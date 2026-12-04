@@ -29,11 +29,17 @@ function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [form, setForm] = useState({ name: "", description: "", language: "te-IN" as Language, industry: "general", system_prompt: starterPrompt });
   const [saving, setSaving] = useState(false);
+  const [token, setToken] = useState(() => sessionStorage.getItem("voiceai_access_token") || "");
+  const [authMode, setAuthMode] = useState<"login" | "signup">("signup");
+  const [authForm, setAuthForm] = useState({ email: "", password: "", workspace_name: "My workspace" });
+  const [authBusy, setAuthBusy] = useState(false);
 
   async function loadAgents() {
+    if (!token) { setLoading(false); return; }
     setLoading(true);
     try {
-      const response = await fetch("/api/v1/agents");
+      const response = await fetch("/api/v1/agents", { headers: { Authorization: `Bearer ${token}` } });
+      if (response.status === 401) { sessionStorage.removeItem("voiceai_access_token"); setToken(""); throw new Error("Your session expired. Please sign in again."); }
       if (!response.ok) throw new Error("API unavailable");
       setAgents(await response.json());
       setApiOnline(true);
@@ -43,7 +49,7 @@ function App() {
     } finally { setLoading(false); }
   }
 
-  useEffect(() => { void loadAgents(); }, []);
+  useEffect(() => { if (token) void loadAgents(); }, [token]);
 
   const filtered = useMemo(() => agents.filter(agent => {
     const matchesQuery = agent.name.toLowerCase().includes(query.toLowerCase()) ||
@@ -58,7 +64,7 @@ function App() {
     try {
       const response = await fetch("/api/v1/agents", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(form)
       });
       if (!response.ok) {
@@ -76,7 +82,35 @@ function App() {
     } finally { setSaving(false); }
   }
 
+  async function submitAuth(event: React.FormEvent) {
+    event.preventDefault(); setAuthBusy(true); setNotice("");
+    try {
+      const response = await fetch(authMode === "signup" ? "/api/v1/auth/signup" : "/api/v1/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(authMode === "signup" ? authForm : { email: authForm.email, password: authForm.password })
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.detail || "Authentication failed");
+      sessionStorage.setItem("voiceai_access_token", body.access_token); setToken(body.access_token);
+      setNotice(`Signed in to ${body.workspace.name}.`);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not sign in."); }
+    finally { setAuthBusy(false); }
+  }
+
   const initials = (name: string) => name.split(" ").map(part => part[0]).join("").slice(0, 2).toUpperCase();
+
+  if (!token) return <div className="auth-screen"><form className="auth-card" onSubmit={submitAuth}>
+    <div className="brand-mark"><AudioMark /></div><div className="eyebrow"><Sparkles size={14}/> UNIVERSAL VOICE AI</div>
+    <h1>{authMode === "signup" ? "Create your workspace" : "Welcome back"}</h1>
+    <p>{authMode === "signup" ? "Create an owner account to start building voice agents." : "Sign in to access your voice workspace."}</p>
+    <label>Email address<input type="email" required autoComplete="email" value={authForm.email} onChange={e => setAuthForm({...authForm,email:e.target.value})} placeholder="you@company.com"/></label>
+    <label>Password<input type="password" required minLength={authMode === "signup" ? 12 : 1} autoComplete={authMode === "signup" ? "new-password" : "current-password"} value={authForm.password} onChange={e => setAuthForm({...authForm,password:e.target.value})} placeholder={authMode === "signup" ? "At least 12 characters" : "Your password"}/></label>
+    {authMode === "signup" && <label>Workspace name<input required minLength={2} maxLength={120} value={authForm.workspace_name} onChange={e => setAuthForm({...authForm,workspace_name:e.target.value})}/></label>}
+    <button className="primary-btn auth-submit" type="submit" disabled={authBusy}>{authBusy ? "Please wait…" : authMode === "signup" ? "Create account" : "Sign in"}</button>
+    <button className="text-btn auth-toggle" type="button" onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}>{authMode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}</button>
+    {notice && <p className="form-warning" role="alert">{notice}</p>}
+    <small>Development preview. Use a unique email and a strong password.</small>
+  </form></div>;
 
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
@@ -86,7 +120,7 @@ function App() {
         <button className="icon-btn mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={18}/></button>
       </div>
       <div className="workspace-switch">
-        <div className="workspace-avatar">E</div><div className="workspace-copy"><strong>My workspace</strong><span>Free workspace</span></div><ChevronDown size={15}/>
+        <div className="workspace-avatar">W</div><div className="workspace-copy"><strong>My workspace</strong><span>Authenticated workspace</span></div><ChevronDown size={15}/>
       </div>
       <div className="nav-label">WORKSPACE</div>
       <nav>
@@ -104,7 +138,7 @@ function App() {
       </nav>
       <div className="sidebar-bottom">
         <div className="help-card"><div className="help-icon"><LifeBuoy size={17}/></div><strong>Need a hand?</strong><p>Explore guides and get your first agent live.</p><a href="#docs">Visit help center <ArrowUpRight size={13}/></a></div>
-        <div className="profile-row"><div className="profile-avatar">ER</div><div className="profile-info"><strong>Workspace owner</strong><span>Administrator</span></div><MoreHorizontal size={18}/></div>
+        <div className="profile-row"><div className="profile-avatar">U</div><div className="profile-info"><strong>Workspace member</strong><span>Authenticated</span></div><button className="icon-btn" onClick={() => { sessionStorage.removeItem("voiceai_access_token"); setToken(""); setAgents([]); }} aria-label="Sign out"><X size={17}/></button></div>
       </div>
     </aside>
 
@@ -141,7 +175,7 @@ function App() {
           <div className="right-column">
             <div className="panel quick-panel"><div className="panel-heading compact"><div><h2>Quick start</h2><p>Get your voice agent ready.</p></div><Zap size={18} className="heading-spark"/></div><div className="steps"><Step number="01" title="Create your agent" desc="Choose a language and use case." done={agents.length > 0}/><Step number="02" title="Configure its personality" desc="Give it instructions and context."/><Step number="03" title="Test a conversation" desc="Try it in your browser."/><Step number="04" title="Connect a phone number" desc="Go live when you're ready."/></div><div className="progress-line"><span style={{width: agents.length ? "25%" : "0%"}}/></div><div className="progress-caption">{agents.length ? "1 of 4 steps started" : "Your setup progress"}<span>{agents.length ? "25%" : "0%"}</span></div></div>
             <div className="language-card"><div className="language-orb"><Headphones size={21}/></div><div><strong>Made for multilingual conversations</strong><p>Start with Telugu, Hindi and English. More languages can be added through voice providers.</p><div className="language-chips"><span>తెలుగు</span><span>हिन्दी</span><span>English</span></div></div></div>
-            <div className="security-note"><ShieldCheck size={16}/><span>Your workspace is in development mode. Authentication and production security controls are upcoming.</span></div>
+            <div className="security-note"><ShieldCheck size={16}/><span>Authenticated workspace. Calls and customer data remain disabled until the security release gates are complete.</span></div>
           </div>
         </section>
         <footer className="footer"><span>Universal Voice AI <b>·</b> Development preview</span><span>Built for conversations that move business forward.</span></footer>
