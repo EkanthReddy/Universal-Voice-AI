@@ -11,7 +11,7 @@ from app.auth import create_access_token, get_current_context, hash_password, re
 from app.config import settings
 from app.database import Base, engine, get_db
 from app.models import Agent, Membership, User, Workspace
-from app.schemas import AgentCreate, AgentRead, AgentUpdate, AuthResponse, LoginRequest, SignupRequest, UserRead, WorkspaceRead, WorkspaceUpdate
+from app.schemas import AgentCreate, AgentRead, AgentUpdate, AuthResponse, LoginRequest, SignupRequest, UserRead, WorkspaceCreate, WorkspaceRead, WorkspaceUpdate
 
 
 @asynccontextmanager
@@ -170,6 +170,31 @@ def update_agent(
     db.commit()
     db.refresh(agent)
     return agent
+
+
+@app.get("/api/v1/workspaces", response_model=list[WorkspaceRead], tags=["workspaces"])
+def list_workspaces(context=Depends(get_current_context), db: Session = Depends(get_db)):
+    user, _, _ = context
+    rows = db.execute(
+        select(Workspace, Membership.role)
+        .join(Membership, Membership.workspace_id == Workspace.id)
+        .where(Membership.user_id == user.id)
+        .order_by(Workspace.created_at.asc())
+    ).all()
+    return [WorkspaceRead(id=workspace.id, name=workspace.name, role=role) for workspace, role in rows]
+
+
+@app.post("/api/v1/workspaces", response_model=WorkspaceRead, status_code=status.HTTP_201_CREATED, tags=["workspaces"])
+def create_workspace(payload: WorkspaceCreate, context=Depends(get_current_context), db: Session = Depends(get_db)):
+    user, _, _ = context
+    workspace = Workspace(name=payload.name)
+    db.add(workspace)
+    db.flush()
+    membership = Membership(user_id=user.id, workspace_id=workspace.id, role="owner")
+    db.add(membership)
+    db.commit()
+    db.refresh(workspace)
+    return WorkspaceRead(id=workspace.id, name=workspace.name, role="owner")
 
 
 @app.patch("/api/v1/workspaces/current", response_model=WorkspaceRead, tags=["workspaces"])
