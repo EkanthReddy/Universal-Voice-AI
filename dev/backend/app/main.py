@@ -11,7 +11,7 @@ from app.auth import create_access_token, get_current_context, hash_password, re
 from app.config import settings
 from app.database import Base, engine, get_db
 from app.models import Agent, Membership, User, Workspace
-from app.schemas import AgentCreate, AgentRead, AuthResponse, LoginRequest, SignupRequest, UserRead, WorkspaceRead
+from app.schemas import AgentCreate, AgentRead, AgentUpdate, AuthResponse, LoginRequest, SignupRequest, UserRead, WorkspaceRead, WorkspaceUpdate
 
 
 @asynccontextmanager
@@ -39,7 +39,7 @@ if settings.cors_origins:
         CORSMiddleware,
         allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Workspace-ID"],
     )
 
@@ -147,3 +147,41 @@ def get_agent(agent_id: UUID, context=Depends(get_current_context), db: Session 
     if agent is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
     return agent
+
+
+@app.patch("/api/v1/agents/{agent_id}", response_model=AgentRead, tags=["agents"])
+def update_agent(
+    agent_id: UUID,
+    payload: AgentUpdate,
+    context=Depends(require_editor),
+    db: Session = Depends(get_db),
+) -> Agent:
+    _, workspace, _ = context
+    agent = db.scalar(
+        select(Agent).where(Agent.id == agent_id, Agent.tenant_id == str(workspace.id))
+    )
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields supplied for update")
+    for field, value in changes.items():
+        setattr(agent, field, value)
+    db.commit()
+    db.refresh(agent)
+    return agent
+
+
+@app.patch("/api/v1/workspaces/current", response_model=WorkspaceRead, tags=["workspaces"])
+def update_current_workspace(
+    payload: WorkspaceUpdate,
+    context=Depends(get_current_context),
+    db: Session = Depends(get_db),
+):
+    _, workspace, membership = context
+    if membership.role != "owner":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only workspace owners can rename this workspace")
+    workspace.name = payload.name
+    db.commit()
+    db.refresh(workspace)
+    return WorkspaceRead(id=workspace.id, name=workspace.name, role=membership.role)
